@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import "dotenv/config";
 import Anthropic from "@anthropic-ai/sdk";
+import { isReceipt, reviewReceipt } from "./receipt.js";
 
 const image = await readFile("receipts/private/receipt-agent-test.jpeg");
 const base64Image = image.toString("base64");
@@ -30,13 +31,31 @@ const response = await client.messages.create({
                 },
                 {
                     type: "text",
-                    text: "Read this receipt and tell me the merchant, data and total."
+                    text: "Read this receipt and return a JSON object with merchant, date, and total. Return each value as a string, or null if it cannot be read. Use YYYY-MM-DD for the date only if unambiguous; otherwise use null. Return total as digits with a decimal point, without a currency symbol or thousands separators. Return only the JSON object. Do not use Markdown or code fences."
                 }
             ]
         }
     ]
 })
 
-console.log(response.content)
+const responseToLoop = response.content
+
+for (const block of responseToLoop) {
+    if(block.type === "text") {
+        try{
+            const parsed: unknown = JSON.parse(block.text);
+            if (isReceipt(parsed)) {
+                const reviewReasons = reviewReceipt(parsed);
+                console.log({ ...parsed, needsReview: reviewReasons.length > 0, reviewReasons });
+            } else {
+                console.error("Claude's response did not match the receipt format.");
+                process.exitCode = 1;
+            }
+        }catch {
+            console.error("Claude's response was not valid JSON.");
+            process.exitCode = 1;
+        }
+    }
+}
 
 
