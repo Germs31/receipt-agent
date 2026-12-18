@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import "dotenv/config";
 import Anthropic from "@anthropic-ai/sdk";
-import { isReceipt, reviewReceipt } from "./receipt.js";
+import { parseReceiptResponse } from "./response.js";
 
 const image = await readFile("receipts/private/receipt-agent-test.jpeg");
 const base64Image = image.toString("base64");
@@ -38,24 +38,11 @@ const response = await client.messages.create({
     ]
 })
 
-const responseToLoop = response.content
-
-for (const block of responseToLoop) {
-    if(block.type === "text") {
-        try{
-            const parsed: unknown = JSON.parse(block.text);
-            if (isReceipt(parsed)) {
-                const reviewReasons = reviewReceipt(parsed);
-                console.log({ ...parsed, needsReview: reviewReasons.length > 0, reviewReasons });
-            } else {
-                console.error("Claude's response did not match the receipt format.");
-                process.exitCode = 1;
-            }
-        }catch {
-            console.error("Claude's response was not valid JSON.");
-            process.exitCode = 1;
-        }
-    }
+try {
+    console.log(parseReceiptResponse(response));
+} catch (error) {
+    console.error(error instanceof Error ? error.message : "Could not process response.");
+    process.exitCode = 1;
 }
 
 
